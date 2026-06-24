@@ -265,7 +265,7 @@ body{font-family:'Cairo',sans-serif;direction:rtl;background:var(--black);color:
       </svg>
       <div>
         <div class="hdr-brand">HUSSEIN EMAD</div>
-        <div class="hdr-sub">✂️ حسين كاظم — لوحة التحكم</div>
+        <div class="hdr-sub">✂️ حسين عماد — لوحة التحكم</div>
       </div>
     </div>
     <div style="display:flex;gap:7px;align-items:center;">
@@ -712,7 +712,7 @@ function renderBookings(){
 
 async function remind(id){
   const b=data.bookings.find(x=>x.id===id);if(!b)return;
-  const msg=`مرحبا ☺️ ${b.name}\n✅ تم تثبيت الحجز في صالون شمس\n⭐️الكوافير : حسين كاظم\n✂️ ${b.service}\n📅 ${b.dateLabel||b.day}\n⏰ ${b.slot}\n💰 ${fp(b.price)}\n🕒 نرجو الالتزام بموعد الحجز، وفي حال التأخر أكثر من 15 دقيقة قد يتم إلغاء الموعد لإتاحة الفرصة للزبائن الآخرين`;
+  const msg=`مرحبا ☺️ ${b.name}\n✅ تم تثبيت الحجز في صالون شمس\n⭐️الكوافير : حسين عماد\n✂️ ${b.service}\n📅 ${b.dateLabel||b.day}\n⏰ ${b.slot}\n💰 ${fp(b.price)}\n🕒 نرجو الالتزام بموعد الحجز، وفي حال التأخر أكثر من 15 دقيقة قد يتم إلغاء الموعد لإتاحة الفرصة للزبائن الآخرين`;
   openWA(b.phone,msg);
   b.reminded=true;
   try{await save();render();toast(`✅ تأكيد لـ ${b.name}`);}
