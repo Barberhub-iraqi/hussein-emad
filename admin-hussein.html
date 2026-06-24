@@ -620,13 +620,17 @@ async function load(){
         workHours:{start:r.workHoursStart||"5:00 م",end:r.workHoursEnd||"11:00 م"},
         services:typeof r.services==='string'?JSON.parse(r.services):(r.services||defaultSvcs)
       };
-      // إضافة svc7 (صبي) تلقائياً إذا ما كانت موجودة في Firebase
-      if(!data.services.find(s=>s.name&&s.name.includes('صبي'))){
-        data.services.push({id:'svc7',name:'صبي',price:10000,icon:'🧒',duration:30});
-      }
-      // ترقية تلقائية: أضف duration للخدمات اللي ما عندها مدة محددة
+      // ترقية تلقائية: أضف duration وtype للخدمات اللي ما عندها
       const durMap={'svc1':60,'svc2':30,'svc3':15,'svc4':15,'svc5':45,'svc6':30,'svc7':30};
-      data.services.forEach(s=>{if(!s.duration)s.duration=durMap[s.id]||60;});
+      data.services.forEach(s=>{
+        if(!s.duration)s.duration=durMap[s.id]||60;
+        if(!s.type){
+          if(s.name&&s.name.includes('طفل'))s.type='kids';
+          else if(s.name&&s.name.includes('صبي'))s.type='boys';
+          else if(s.name&&(s.name.includes('شسوار')||s.name.includes('تنظيف بشرة')))s.type='shiswar';
+          else s.type='normal';
+        }
+      });
     }
     cleanOld();lastSync=new Date();syncBar(true);
   }catch(e){syncBar(false);toast('خطأ في الاتصال');}
@@ -826,6 +830,15 @@ function renderSettings(){
           </select>
         </div>
       </div>
+      <div style="margin-top:6px;">
+        <div class="svc-price-lbl">نوع الخدمة</div>
+        <select class="svc-price-inp" id="styp-${s.id}" style="cursor:pointer">
+          <option value="normal" ${(s.type||'normal')==='normal'?'selected':''}>عادي</option>
+          <option value="kids"   ${s.type==='kids'  ?'selected':''}>طفل (بعدد)</option>
+          <option value="boys"   ${s.type==='boys'  ?'selected':''}>صبي (بعدد)</option>
+          <option value="shiswar"${s.type==='shiswar'?'selected':''}>شسوار (بدون حجز وقت)</option>
+        </select>
+      </div>
     </div>
   `).join('')+'<button onclick="addSvc()" style="width:100%;padding:10px;margin-top:4px;background:rgba(201,168,76,0.07);border:1px dashed rgba(201,168,76,0.3);border-radius:8px;color:var(--gold);font-family:\'Cairo\',sans-serif;font-size:13px;font-weight:700;cursor:pointer;">➕ إضافة خدمة جديدة</button>';
   
@@ -859,20 +872,17 @@ function onHusseinSvcPhoto(e,svcId){
   reader.onload=ev=>{
     const img=new Image();
     img.onload=()=>{
-      const MAX=500;
-      let w=img.width,h=img.height;
+      const MAX=500;let w=img.width,h=img.height;
       if(w>h){if(w>MAX){h=Math.round(h*MAX/w);w=MAX;}}
       else{if(h>MAX){w=Math.round(w*MAX/h);h=MAX;}}
-      const canvas=document.createElement('canvas');
-      canvas.width=w;canvas.height=h;
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
       canvas.getContext('2d').drawImage(img,0,0,w,h);
       const base64=canvas.toDataURL('image/jpeg',0.7);
       _husseinSvcPhotos[svcId]=base64;
       const el=document.getElementById('simg-'+svcId);
       if(el&&el.tagName==='IMG'){el.src=base64;}
       else if(el){const img2=document.createElement('img');img2.id='simg-'+svcId;img2.src=base64;img2.style.cssText='width:100%;height:100%;object-fit:cover;';el.replaceWith(img2);}
-    };
-    img.src=ev.target.result;
+    };img.src=ev.target.result;
   };reader.readAsDataURL(f);
 }
 window.onHusseinSvcPhoto=onHusseinSvcPhoto;
@@ -923,6 +933,8 @@ async function saveServices(){
     if(ni)s.name=ni.value.trim()||s.name;
     if(pi)s.price=parseInt(pi.value)||s.price;
     if(di)s.duration=parseInt(di.value)||60;
+    const ti=document.getElementById('styp-'+s.id);
+    if(ti)s.type=ti.value;
     if(_husseinSvcPhotos[s.id])s.photo=_husseinSvcPhotos[s.id];
   });
   try{await save();_husseinSvcPhotos={};toast('✅ تم حفظ الخدمات');updateManualSvcSelect();}catch{toast('❌ فشل الحفظ');}
@@ -1020,14 +1032,14 @@ function hideManual(){document.getElementById('manualForm').style.display='none'
 function slotsOccupiedByBooking(b){
   // كل حجز يشغل وقته فقط — الأطفال والصبيان قد يحجزون أكثر حسب العدد
   if(b.kidsCount&&isKidsSvc(b.serviceId)){
-    const dur=Number(b.kidsCount)*KIDS_DUR_PER;
+    const dur=Number(b.kidsCount)*KIDS_DUR_PER();
     const count=Math.max(1,Math.ceil(dur/60));
     const allS=slots();const si=allS.indexOf(b.slot);
     if(si<0)return[b.slot];
     return allS.slice(si,Math.min(si+count,allS.length));
   }
   if(b.boysCount&&isBoysSvc(b.serviceId)){
-    const dur=Number(b.boysCount)*BOYS_DUR_PER;
+    const dur=Number(b.boysCount)*BOYS_DUR_PER();
     const count=Math.max(1,Math.ceil(dur/60));
     const allS=slots();const si=allS.indexOf(b.slot);
     if(si<0)return[b.slot];
@@ -1036,18 +1048,18 @@ function slotsOccupiedByBooking(b){
   return[b.slot];
 }
 
-const KIDS_DUR_PER=15;
-function getKidsSvc(){return(data.services||[]).find(s=>s.name&&s.name.includes('طفل'))||null;}
+function KIDS_DUR_PER(){const s=(data.services||[]).find(x=>x.type==="kids");return s&&s.duration?Number(s.duration):15;}
+function getKidsSvc(){return(data.services||[]).find(s=>s.type==='kids')||null;}
 function getKidsSvcId(){const s=getKidsSvc();return s?s.id:null;}
-function isOpenSvc(id){if(id==='svc3'||id==='svc5'||id==='svc6')return true;const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&(svc.name.includes('شسوار')||svc.name.includes('تنظيف بشرة')));}
-function isKidsSvc(id){const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&svc.name&&svc.name.includes('طفل'));}
+function isOpenSvc(id){const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&svc.type==='shiswar');}
+function isKidsSvc(id){const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&svc.type==='kids');}
 function kidsUnitPrice(){const svc=getKidsSvc();return svc?Number(svc.price):10000;}
 let mKidsCount=0;
 
-const BOYS_DUR_PER=30;
-function getBoysSvc(){return(data.services||[]).find(s=>s.name&&s.name.includes('صبي'))||null;}
+function BOYS_DUR_PER(){const s=(data.services||[]).find(x=>x.type==="boys");return s&&s.duration?Number(s.duration):30;}
+function getBoysSvc(){return(data.services||[]).find(s=>s.type==='boys')||null;}
 function getBoysSvcId(){const s=getBoysSvc();return s?s.id:null;}
-function isBoysSvc(id){const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&svc.name&&svc.name.includes('صبي'));}
+function isBoysSvc(id){const svc=(data.services||[]).find(s=>s.id===id);return !!(svc&&svc.type==='boys');}
 function boysUnitPrice(){const svc=getBoysSvc();return svc?Number(svc.price):10000;}
 let mBoysCount=0;
 
@@ -1085,12 +1097,12 @@ function renderMKidsGrid(){
     b.style.cssText='background:'+(mKidsCount===i?'linear-gradient(135deg,#C9A84C,#E8C96A)':'var(--black)')+';border:1px solid '+(mKidsCount===i?'var(--gold)':'var(--border2)')+';border-radius:8px;color:'+(mKidsCount===i?'#000':'var(--text)')+';font-family:Cairo,sans-serif;font-size:14px;font-weight:700;padding:8px 4px;cursor:pointer;transition:all .15s;';
     b.textContent=i;
     b.onclick=()=>{mKidsCount=i;renderMKidsGrid();updateMSlots();
-      document.getElementById('mKidsInfo').textContent=`${i} طفل — مدة: ${i*KIDS_DUR_PER} دقيقة — سعر: ${(i*kidsUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
+      document.getElementById('mKidsInfo').textContent=`${i} طفل — مدة: ${i*KIDS_DUR_PER()} دقيقة — سعر: ${(i*kidsUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
     };
     g.appendChild(b);
   }
   if(mKidsCount){
-    document.getElementById('mKidsInfo').textContent=`${mKidsCount} طفل — مدة: ${mKidsCount*KIDS_DUR_PER} دقيقة — سعر: ${(mKidsCount*kidsUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
+    document.getElementById('mKidsInfo').textContent=`${mKidsCount} طفل — مدة: ${mKidsCount*KIDS_DUR_PER()} دقيقة — سعر: ${(mKidsCount*kidsUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
   }
 }
 
@@ -1105,13 +1117,13 @@ function renderMBoysGrid(){
     b.textContent=i;
     b.onclick=()=>{mBoysCount=i;renderMBoysGrid();updateMSlots();
       const infoEl=document.getElementById('mBoysInfo');
-      if(infoEl)infoEl.textContent=`${i} صبي — مدة: ${i*BOYS_DUR_PER} دقيقة — سعر: ${(i*boysUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
+      if(infoEl)infoEl.textContent=`${i} صبي — مدة: ${i*BOYS_DUR_PER()} دقيقة — سعر: ${(i*boysUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
     };
     g.appendChild(b);
   }
   if(mBoysCount){
     const infoEl=document.getElementById('mBoysInfo');
-    if(infoEl)infoEl.textContent=`${mBoysCount} صبي — مدة: ${mBoysCount*BOYS_DUR_PER} دقيقة — سعر: ${(mBoysCount*boysUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
+    if(infoEl)infoEl.textContent=`${mBoysCount} صبي — مدة: ${mBoysCount*BOYS_DUR_PER()} دقيقة — سعر: ${(mBoysCount*boysUnitPrice()).toLocaleString('ar-IQ')} د.ع`;
   }
 }
 
@@ -1160,12 +1172,12 @@ async function saveManual(){
   let finalServiceName=svcName;
   if(isKids&&mKidsCount){
     price=mKidsCount*kidsUnitPrice();
-    finalDuration=mKidsCount*KIDS_DUR_PER;
+    finalDuration=mKidsCount*KIDS_DUR_PER();
     finalServiceName=`${svcName} (${mKidsCount} طفل)`;
   }
   if(isBoys&&mBoysCount){
     price=mBoysCount*boysUnitPrice();
-    finalDuration=mBoysCount*BOYS_DUR_PER;
+    finalDuration=mBoysCount*BOYS_DUR_PER();
     finalServiceName=`${svcName} (${mBoysCount} صبي)`;
   }
   const b={id:'ss'+Date.now(),name,phone,service:finalServiceName,serviceId:svcId,price:Number(price),kidsCount:isKids?mKidsCount:0,kidsDuration:isKids?finalDuration:null,boysCount:isBoys?mBoysCount:0,boysDuration:isBoys?finalDuration:null,dateKey,dateLabel,slot,day:dateLabel,createdAt:Date.now(),bookedAt:new Date().toLocaleTimeString('ar-IQ'),reminded:true,cancelled:false,manual:true,note:''};

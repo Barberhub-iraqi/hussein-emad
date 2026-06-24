@@ -356,7 +356,7 @@ body{font-family:'Cairo',sans-serif;direction:rtl;background:var(--black);min-he
 <div class="kids-overlay" id="kidsOverlay" style="display:none">
   <div class="kids-modal">
     <h3>👦 حلاقة أطفال</h3>
-    <p>اختر عدد الأطفال<br/><span style="color:var(--gold);font-weight:700">١٥ دقيقة لكل طفل</span></p>
+    <p>اختر عدد الأطفال<br/><span id="kidsDurLabel" style="color:var(--gold);font-weight:700">١٥ دقيقة لكل طفل</span></p>
     <div class="kids-grid" id="kidsGrid"></div>
     <button class="kids-confirm-btn" id="kidsConfirmBtn" disabled onclick="confirmKids()">تأكيد</button>
     <button class="kids-cancel" onclick="closeKidsModal()">إلغاء</button>
@@ -367,7 +367,7 @@ body{font-family:'Cairo',sans-serif;direction:rtl;background:var(--black);min-he
 <div class="kids-overlay" id="boysOverlay" style="display:none">
   <div class="kids-modal">
     <h3>🧒 حلاقة صبيان</h3>
-    <p>اختر عدد الصبيان<br/><span style="color:var(--gold);font-weight:700">٣٠ دقيقة لكل صبي</span></p>
+    <p>اختر عدد الصبيان<br/><span id="boysDurLabel" style="color:var(--gold);font-weight:700">٣٠ دقيقة لكل صبي</span></p>
     <div class="kids-grid" id="boysGrid"></div>
     <button class="kids-confirm-btn" id="boysConfirmBtn" disabled onclick="confirmBoys()">تأكيد</button>
     <button class="kids-cancel" onclick="closeBoysModal()">إلغاء</button>
@@ -415,26 +415,29 @@ let kidsOverridePrice=0; // السعر الكلي المحسوب (عدد × سع
 let kidsOverrideDuration=0; // المدة الكلية المحسوبة
 
 // سعر ومدة طفل واحد
-const KIDS_DUR_PER=15; // دقيقة لكل طفل
-function getKidsSvc(){return SVCS.find(s=>s.name&&s.name.includes('طفل'))||null;}
+function KIDS_DUR_PER(){const s=getKidsSvc();return s&&s.duration?Number(s.duration):15;}
+function getKidsSvc(){return SVCS.find(s=>s.type==='kids')||null;}
 function getKidsSvcId(){const s=getKidsSvc();return s?s.id:null;}
-function isKidsSvc(id){const svc=SVCS.find(s=>s.id===id);return !!(svc&&svc.name&&svc.name.includes('طفل'));}
+function isKidsSvc(id){const svc=SVCS.find(s=>s.id===id);return !!(svc&&svc.type==='kids');}
 function kidsUnitPrice(){const svc=getKidsSvc();return svc?Number(svc.price):10000;}
 
 // سعر ومدة صبي واحد
-const BOYS_DUR_PER=30; // دقيقة لكل صبي
+function BOYS_DUR_PER(){const s=getBoysSvc();return s&&s.duration?Number(s.duration):30;}
 let boysCount=0,boysSelectedTemp=0;
 let boysOverridePrice=0;
 let boysOverrideDuration=0;
-function getBoysSvc(){return SVCS.find(s=>s.name&&s.name.includes('صبي'))||null;}
+function getBoysSvc(){return SVCS.find(s=>s.type==='boys')||null;}
 function getBoysSvcId(){const s=getBoysSvc();return s?s.id:null;}
-function isBoysSvc(id){const svc=SVCS.find(s=>s.id===id);return !!(svc&&svc.name&&svc.name.includes('صبي'));}
+function isBoysSvc(id){const svc=SVCS.find(s=>s.id===id);return !!(svc&&svc.type==='boys');}
 function boysUnitPrice(){const svc=getBoysSvc();return svc?Number(svc.price):10000;}
-function isShiswarSvc(id){if(id==='svc3')return true;const svc=SVCS.find(s=>s.id===id);return !!(svc&&(svc.name&&(svc.name.includes('شسوار')||svc.name.includes('تنظيف بشرة'))));}
+function isShiswarSvc(id){const svc=SVCS.find(s=>s.id===id);return !!(svc&&svc.type==='shiswar');}
 
 
 function openKidsModal(){
   const unitPrice=kidsUnitPrice();
+  const dur=KIDS_DUR_PER();
+  const lbl=document.getElementById('kidsDurLabel');
+  if(lbl)lbl.textContent=(dur<60?dur+' دقيقة':dur===60?'ساعة':'ساعة ونص')+' لكل طفل';
   kidsSelectedTemp=kidsCount||0;
   const g=document.getElementById('kidsGrid');
   g.innerHTML='';
@@ -471,7 +474,7 @@ function confirmKids(){
   const unitPrice=kidsUnitPrice();
   // نخزن السعر والمدة بمتغيرات منفصلة — ما نعدل SVCS
   kidsOverridePrice=kidsCount*unitPrice;
-  kidsOverrideDuration=kidsCount*KIDS_DUR_PER;
+  kidsOverrideDuration=kidsCount*KIDS_DUR_PER();
   selSvc=getKidsSvcId();
   document.getElementById('kidsOverlay').style.display='none';
   selSlot=null;
@@ -482,6 +485,9 @@ function confirmKids(){
 
 function openBoysModal(){
   const unitPrice=boysUnitPrice();
+  const dur=BOYS_DUR_PER();
+  const lbl=document.getElementById('boysDurLabel');
+  if(lbl)lbl.textContent=(dur<60?dur+' دقيقة':dur===60?'ساعة':'ساعة ونص')+' لكل صبي';
   boysSelectedTemp=boysCount||0;
   const g=document.getElementById('boysGrid');
   g.innerHTML='';
@@ -517,7 +523,7 @@ function confirmBoys(){
   boysCount=boysSelectedTemp;
   const unitPrice=boysUnitPrice();
   boysOverridePrice=boysCount*unitPrice;
-  boysOverrideDuration=boysCount*BOYS_DUR_PER;
+  boysOverrideDuration=boysCount*BOYS_DUR_PER();
   selSvc=getBoysSvcId();
   document.getElementById('boysOverlay').style.display='none';
   selSlot=null;
@@ -554,8 +560,8 @@ function getSvcDuration(serviceId){
 // مدة حجز معين (يأخذ بعين الاعتبار الأطفال اليدوي)
 function getBookingDuration(b){
   if(b.kidsDuration)return Number(b.kidsDuration);
-  if(b.kidsCount&&isKidsSvc(b.serviceId))return Number(b.kidsCount)*KIDS_DUR_PER;
-  if(b.boysCount&&isBoysSvc(b.serviceId))return Number(b.boysCount)*BOYS_DUR_PER;
+  if(b.kidsCount&&isKidsSvc(b.serviceId))return Number(b.kidsCount)*KIDS_DUR_PER();
+  if(b.boysCount&&isBoysSvc(b.serviceId))return Number(b.boysCount)*BOYS_DUR_PER();
   return getSvcDuration(b.serviceId);
 }
 // مدة الخدمة المختارة حالياً
@@ -572,14 +578,14 @@ function occupiedSlots(b){
   if(isShiswarSvc(b.serviceId))return[];
   // الأطفال والصبيان: حساب عدد الأوقات (كل طفل 15د = ربع ساعة، لكن الوحدة ساعة)
   if((b.kidsCount||0)>0&&isKidsSvc(b.serviceId)){
-    const dur=Number(b.kidsCount)*KIDS_DUR_PER;
+    const dur=Number(b.kidsCount)*KIDS_DUR_PER();
     const count=Math.max(1,Math.ceil(dur/60));
     const allS=slots();const si=allS.indexOf(b.slot);
     if(si<0)return[b.slot];
     return allS.slice(si,Math.min(si+count,allS.length));
   }
   if((b.boysCount||0)>0&&isBoysSvc(b.serviceId)){
-    const dur=Number(b.boysCount)*BOYS_DUR_PER;
+    const dur=Number(b.boysCount)*BOYS_DUR_PER();
     const count=Math.max(1,Math.ceil(dur/60));
     const allS=slots();const si=allS.indexOf(b.slot);
     if(si<0)return[b.slot];
@@ -643,7 +649,16 @@ async function load(){
 
         // ترقية تلقائية: أضف duration للخدمات اللي ما عندها مدة
         const durMap={'svc1':60,'svc2':30,'svc3':15,'svc4':15,'svc5':45,'svc6':30,'svc7':30};
-        SVCS.forEach(s=>{if(!s.duration)s.duration=durMap[s.id]||60;});
+        SVCS.forEach(s=>{
+          if(!s.duration)s.duration=durMap[s.id]||60;
+          // ترقية: خدمات قديمة بدون type — نخمن من الاسم
+          if(!s.type){
+            if(s.name&&s.name.includes('طفل'))s.type='kids';
+            else if(s.name&&s.name.includes('صبي'))s.type='boys';
+            else if(s.name&&(s.name.includes('شسوار')||s.name.includes('تنظيف بشرة')))s.type='shiswar';
+            else s.type='normal';
+          }
+        });
       }
       if(r.heroPhoto){
         document.documentElement.style.setProperty('--hero-img',`url('${r.heroPhoto}')`);
